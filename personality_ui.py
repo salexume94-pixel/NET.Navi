@@ -14,6 +14,12 @@ def main():
     root.title("NET.Navi | Control Center")
     root.geometry("760x620")
     root.minsize(520, 460)
+    header = ttk.Frame(root,padding=8)
+    header.pack(fill="x")
+    def open_chat():
+        subprocess.Popen([sys.executable,str(PATH.parent.parent/"nora_local.py")],cwd=PATH.parent.parent,creationflags=getattr(subprocess,"CREATE_NEW_CONSOLE",0))
+    ttk.Button(header,text="Open Nora chat",command=open_chat).pack(side="right")
+    ttk.Label(header,text="NET.Navi",font=("Segoe UI",16)).pack(side="left")
     tabs = ttk.Notebook(root)
     tabs.pack(fill="both", expand=True, padx=8, pady=8)
     panel = ttk.Frame(tabs, padding=20)
