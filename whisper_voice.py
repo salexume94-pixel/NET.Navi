@@ -21,7 +21,7 @@ def listen():
         while time.monotonic() - begin < 30:
             block, overflow = stream.read(1600)
             now = time.monotonic()
-            loud = float(np.sqrt(np.mean(block ** 2))) > 0.008
+            loud = float(np.sqrt(np.mean(block ** 2))) > 0.004
             if loud:
                 started = True
                 last_voice = now
