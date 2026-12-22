@@ -44,11 +44,16 @@ try {
 $shell = New-Object -ComObject WScript.Shell
 $linkPath = Join-Path $root 'NET.Navi.lnk'
 $link = $shell.CreateShortcut($linkPath)
-$link.TargetPath = $env:ComSpec
-$link.Arguments = '/d /c ""' + $launcher + '""'
+$python = (Get-Command python.exe -ErrorAction Stop).Source
+$pythonw = Join-Path (Split-Path -Parent $python) 'pythonw.exe'
+if (-not (Test-Path -LiteralPath $pythonw -PathType Leaf)) { throw 'pythonw.exe missing. Install standard Windows Python with Tkinter.' }
+$link.TargetPath = $pythonw
+$link.Arguments = '"' + (Join-Path $root 'personality_ui.py') + '"'
 $link.WorkingDirectory = $root
 $link.IconLocation = "$iconPath,0"
 $link.Description = 'Launch Nora Local - NET.Navi'
 $link.Save()
 Write-Host "Created $linkPath"
-Write-Host 'Move the NET.Navi shortcut to your desktop. Keep NET.Navi.ico in this project folder.'
+$desktop = [Environment]::GetFolderPath('DesktopDirectory')
+Copy-Item -LiteralPath $linkPath -Destination (Join-Path $desktop 'NET.Navi.lnk') -Force
+Write-Host 'Updated NET.Navi shortcut on your desktop. Keep NET.Navi.ico in this project folder.'
