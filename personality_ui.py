@@ -6,6 +6,15 @@ from local_memory import Notes
 import subprocess
 import sys
 
+
+def console_python():
+    executable = Path(sys.executable)
+    if executable.name.lower() == 'pythonw.exe':
+        executable = executable.with_name('python.exe')
+    if not executable.is_file():
+        raise FileNotFoundError(str(executable))
+    return str(executable)
+
 PATH = Path(__file__).resolve().parent / "private" / "personality.txt"
 DEFAULT = "Warm, gentle, conversational, and accurate. Adapt response length to my question."
 
@@ -16,8 +25,20 @@ def main():
     root.minsize(520, 460)
     header = ttk.Frame(root,padding=8)
     header.pack(fill="x")
+    chat_process = None
     def open_chat():
-        subprocess.Popen([sys.executable,str(PATH.parent.parent/"nora_local.py")],cwd=PATH.parent.parent,creationflags=getattr(subprocess,"CREATE_NEW_CONSOLE",0))
+        nonlocal chat_process
+        if chat_process is not None and chat_process.poll() is None:
+            messagebox.showinfo("Nora chat","Chat is already running.")
+            return
+        try:
+            chat_process = subprocess.Popen([console_python(),str(PATH.parent.parent/"nora_local.py")],cwd=PATH.parent.parent,creationflags=getattr(subprocess,"CREATE_NEW_CONSOLE",0))
+            def check_start():
+                if chat_process.poll() is not None:
+                    messagebox.showerror("Chat exited",f"Chat exited with code {chat_process.returncode}. Run python nora_local.py in PowerShell to see details.")
+            root.after(1500,check_start)
+        except OSError as exc:
+            messagebox.showerror("Chat launch failed",str(exc))
     ttk.Button(header,text="Open Nora chat",command=open_chat).pack(side="right")
     ttk.Label(header,text="NET.Navi",font=("Segoe UI",16)).pack(side="left")
     tabs = ttk.Notebook(root)
@@ -38,9 +59,10 @@ def main():
         row = ttk.Frame(panel)
         row.pack(fill="x", pady=3)
         ttk.Label(row,text=name,width=15).pack(side="left")
-        var = tk.IntVar(value=3)
+        var = tk.DoubleVar(value=3.0)
         traits[name] = var
-        ttk.Scale(row,from_=1,to=5,variable=var,orient="horizontal").pack(side="left",fill="x",expand=True)
+        scale = tk.Scale(row,from_=1,to=5,resolution=1,variable=var,orient="horizontal",showvalue=True)
+        scale.pack(side="left",fill="x",expand=True)
     ttk.Label(panel,text="Additional instructions / current personality").pack(anchor="w",pady=(10,4))
     editor = tk.Text(panel,height=6,wrap="word",font=("Segoe UI",11))
     editor.pack(fill="both",expand=True)
@@ -53,7 +75,7 @@ def main():
         custom = editor.get("1.0","end-1c").strip()
         # Replace previous generated trait block rather than accumulating it.
         custom = custom.split("\n\nPersonality traits (1-5):",1)[0].strip()
-        content = custom+"\n\nPersonality traits (1-5): "+", ".join(f"{k}={v.get()}" for k,v in traits.items())+"."
+        content = custom+"\n\nPersonality traits (1-5): "+", ".join(f"{k}={int(round(v.get()))}" for k,v in traits.items())+"."
         if len(content)>1800:
             messagebox.showerror("Too long","Keep instructions and traits within 1800 characters.")
             return
@@ -130,7 +152,7 @@ def main():
         except OSError as exc: messagebox.showerror("Launch failed",str(exc))
     for title,script in [("Install Whisper recognition","Setup Whisper Voice.ps1"),("Install Piper voice","Setup Piper Voice.ps1")]:
         ttk.Button(voice,text=title,command=lambda s=script:launch(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",str(PATH.parent.parent/s)])).pack(anchor="w",pady=5)
-    ttk.Button(voice,text="Test microphone and spoken reply",command=lambda:launch([sys.executable,str(PATH.parent.parent/"nora_local.py"),"--test-mic"])).pack(anchor="w",pady=5)
+    ttk.Button(voice,text="Test microphone and spoken reply",command=lambda:launch([console_python(),str(PATH.parent.parent/"nora_local.py"),"--test-mic"])).pack(anchor="w",pady=5)
     system=ttk.Frame(tabs,padding=16)
     tabs.add(system,text="System")
     ttk.Label(system,text="NET.Navi local configuration",font=("Segoe UI",16)).pack(anchor="w")
