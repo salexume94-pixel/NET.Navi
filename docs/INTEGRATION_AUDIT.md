@@ -27,3 +27,7 @@ Baseline: 323aa249e2839c9728f0bd840b6796dc9b5515cb. Static review, not a runtime
 
 ## Current status
 Static audit only. No runtime tests executed in this review. No production autonomy, continuous voice or swarm capability is claimed. See ARCHITECTURE_AND_ROADMAP.md for trust boundaries and PHASE_DEVELOPMENT.md for original product goals.
+
+## Windows baseline — 2026-12-22
+
+Operator-reported results: 53/53 offline unit tests passed; encrypted memory, recall, correction and routing checks passed; local model startup 4.26 seconds; goal tracker passed. Model integration case 1 failed to acknowledge the final requested configuration; subsequent cases were not reached. Commit f244821 adds explicit intent-versus-execution guidance without changing the test. Retest pending. Qwen3.5-4B Q4_K_M is the selected Windows local model; smaller legacy benchmark models remain historical evaluation targets, not the selected production model.
