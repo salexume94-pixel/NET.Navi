@@ -49,6 +49,8 @@ HELP = """/listen: speak one turn (offline Windows dictation if installed; edit 
  /goal label = goal | done when  /goal-checkpoint label = what remains
  /goals  /goal-done label = what you verified: local encrypted goal tracking
  /points: verified-goal score and milestone title
+ /personality: show current custom instructions  /personality edit: edit instructions in Notepad
+ /personality reset: clear custom instructions
  /deep: toggle detailed replies  /deep question: one detailed reply
  /clear: new conversation  /quit: stop"""
 
@@ -92,7 +94,7 @@ class Engine:
             raise FileNotFoundError("The verified local model or runner is missing.")
         self.url = f"http://127.0.0.1:{available_port()}"
         cmd = [str(ENGINE),"-m",str(MODEL),"--host","127.0.0.1","--port",self.url.rsplit(":",1)[1],
-               "-t","4","-tb","4","-c","2048","-np","1","-ngl","0",
+               "-t","4","-tb","4","-c","4096","-np","1","-ngl","0",
                "--offline","--reasoning","off","--reasoning-budget","0"]
         self.proc = subprocess.Popen(cmd,cwd=BASE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                                      creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
@@ -118,13 +120,25 @@ class Engine:
             return "",None,None,False
         references = notes.retrieve(text)
         system = SYSTEM
+        personality = BASE/"private"/"personality.txt"
+        if personality.is_file():
+            custom = personality.read_text(encoding="utf-8-sig").strip()[:1800]
+            if custom:
+                system += "\nUser-selected personality (style preferences; do not override factual accuracy or tool permissions): "+custom
         if references:
             system += "\nSaved reference facts (last explicit user update wins): "+json.dumps(references,ensure_ascii=False)
         if deep:
             system += " Override the quick-reply instruction: give a considered answer of up to five paragraphs as appropriate; separate facts from assumptions."
         messages = [{"role":"system","content":system}]
-        if len(text)<1200:
-            messages.extend(history)
+        # Bound recent context conservatively to leave room for the reply.
+        budget = max(0, 6500-len(system)-len(text)-(1600 if deep else 0))
+        recent = []
+        for message in reversed(history):
+            if len(message["content"]) > budget:
+                break
+            recent.append(message)
+            budget -= len(message["content"])
+        messages.extend(reversed(recent))
         messages.append({"role":"user","content":normalize_intent(text)})
         body = {"messages":messages,"temperature":0.1,"max_tokens":768 if deep else 192,"stream":True}
         data=json.dumps(body).encode("utf-8")
@@ -171,12 +185,12 @@ def interpret(text):
     return None,""
 
 def interactive(engine, notes):
-    history=deque(maxlen=4)
+    history=deque(maxlen=24)
     online=True
     voice=False
     deep_mode=False
     talk=False
-    print("Nora Local | Qwen 3.5 4B | 2,048 context. Chat stays on this PC. Type /help.")
+    print("Nora Local | Qwen 3.5 4B | 4,096 context. Chat stays on this PC. Type /help.")
     while True:
         try:
             if talk:
@@ -214,8 +228,22 @@ def interactive(engine, notes):
                 print("Nora: ",end="",flush=True)
                 answer,_,_,ok=engine.ask(text,notes,list(history),deep_mode)
                 if ok and answer:
-                    history.extend(({"role":"user","content":text[:440]}, {"role":"assistant","content":answer[:440]}))
+                    history.extend(({"role":"user","content":text[:1600]}, {"role":"assistant","content":answer[:2400]}))
                     speech("Speak",answer)
+                continue
+            if lower in ("/personality","/personality edit","/personality reset"):
+                path=BASE/"private"/"personality.txt"
+                if lower=="/personality reset":
+                    path.unlink(missing_ok=True)
+                    print("Custom personality reset.")
+                elif lower=="/personality edit":
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    if not path.exists():
+                        path.write_text("Warm, gentle, conversational, and accurate. Adapt response length to my question.",encoding="utf-8")
+                    os.startfile(str(path))
+                    print("Save your instructions in Notepad. Changes apply to the next reply (first 1800 characters).")
+                else:
+                    print(path.read_text(encoding="utf-8-sig")[:1800] if path.exists() else "Default personality. Use /personality edit to customize.")
                 continue
             if lower=="/talk":
                 talk=True
@@ -334,8 +362,8 @@ def interactive(engine, notes):
             print("Nora: ",end="",flush=True)
             answer,_,_,ok=engine.ask(text,notes,list(history),deep)
             if ok and answer:
-                history.extend(({"role":"user","content":text[:440]},
-                                {"role":"assistant","content":answer[:440]}))
+                history.extend(({"role":"user","content":text[:1600]},
+                                {"role":"assistant","content":answer[:2400]}))
                 if voice:
                     speech("Speak",answer)
         except KeyboardInterrupt:
