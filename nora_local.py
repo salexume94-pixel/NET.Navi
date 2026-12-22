@@ -99,11 +99,12 @@ def runtime_status(online=False):
     return ("Active model: Qwen3.5-4B Q4_K_M; local llama.cpp CPU inference; "
             "4096 context; 4 threads. Internet lookup commands: "
             + ("enabled on request" if online else "disabled")
-            + ". Component files (presence only): "
+            + (". Use /online to enable lookups." if not online else ". Use /offline to disable lookups.")
+            + " Component files (presence only): "
             + ", ".join(name+": "+("present" if path.is_file() else "missing") for name,path in components.items())
-            + ". Explicit encrypted notes, manual goals, turn-based voice and lookup commands are supported. "
+            + ". Whisper recognizes speech; Piper Amy synthesizes spoken replies; neither executes commands. Explicit encrypted notes, manual goals, turn-based voice and lookup commands are supported. "
             "No autonomous workers, swarm, integrated graphical chat or live avatar. "
-            "Do not claim model hash verification unless separately checked.")
+            "Model hash verification requires a separate check.")
 
 def verify_model():
     expected = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
@@ -146,7 +147,7 @@ class Engine:
             print("That exceeds this fast chat's input budget. Send the main request and one section at a time.")
             return "",None,None,False
         references = notes.retrieve(text)
-        system = SYSTEM + "\nTrusted application runtime information: " + runtime_status(online)
+        system = SYSTEM + "\nTrusted application runtime information: " + runtime_status(online) + "\nWhen asked your model, include the full model name and quantization. Distinguish speech recognition from synthesis. When lookups are disabled, explain /online is required before any lookup."
         personality = BASE/"private"/"personality.txt"
         if personality.is_file():
             custom = personality.read_text(encoding="utf-8-sig").strip()[:1800]
