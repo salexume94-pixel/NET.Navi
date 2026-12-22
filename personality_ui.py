@@ -2,17 +2,22 @@
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox
+from local_memory import Notes
+import subprocess
+import sys
 
 PATH = Path(__file__).resolve().parent / "private" / "personality.txt"
 DEFAULT = "Warm, gentle, conversational, and accurate. Adapt response length to my question."
 
 def main():
     root = tk.Tk()
-    root.title("NET.Navi | Personality settings")
-    root.geometry("650x550")
+    root.title("NET.Navi | Control Center")
+    root.geometry("760x620")
     root.minsize(520, 460)
-    panel = ttk.Frame(root, padding=20)
-    panel.pack(fill="both", expand=True)
+    tabs = ttk.Notebook(root)
+    tabs.pack(fill="both", expand=True, padx=8, pady=8)
+    panel = ttk.Frame(tabs, padding=20)
+    tabs.add(panel, text="Personality")
     ttk.Label(panel, text="Customize Nora", font=("Segoe UI", 20)).pack(anchor="w")
     ttk.Label(panel, text="Choose a preset or adjust individual personality traits.").pack(anchor="w", pady=(4,12))
     presets = {"Gentle companion":"Warm, affectionate, gentle, conversational and playful.",
@@ -67,6 +72,64 @@ def main():
     buttons.pack(fill="x",pady=(12,0))
     ttk.Button(buttons,text="Save personality",command=save).pack(side="right")
     ttk.Button(buttons,text="Close",command=root.destroy).pack(side="right",padx=8)
+    memory = ttk.Frame(tabs,padding=16)
+    tabs.add(memory,text="Memory")
+    ttk.Label(memory,text="Encrypted saved memories",font=("Segoe UI",16)).pack(anchor="w")
+    ttk.Label(memory,text="Edit saved facts, not conversation transcripts.").pack(anchor="w")
+    listing=tk.Listbox(memory,height=9,exportselection=False)
+    listing.pack(fill="both",expand=True,pady=8)
+    label=tk.StringVar()
+    ttk.Label(memory,text="Memory label").pack(anchor="w")
+    ttk.Entry(memory,textvariable=label).pack(fill="x")
+    ttk.Label(memory,text="Fact (up to 320 characters)").pack(anchor="w")
+    fact=tk.Text(memory,height=4,wrap="word")
+    fact.pack(fill="x")
+    memory_path=PATH.parent/"memory.dat"
+    def refresh():
+        try:
+            notes=Notes(memory_path)
+            listing.delete(0,"end")
+            for key in sorted(notes.items): listing.insert("end",key)
+        except Exception as exc: messagebox.showerror("Memory unavailable",str(exc))
+    def select(event=None):
+        if not listing.curselection(): return
+        try:
+            key=listing.get(listing.curselection()[0])
+            label.set(key)
+            fact.delete("1.0","end")
+            fact.insert("1.0",Notes(memory_path).items.get(key,""))
+        except Exception as exc: messagebox.showerror("Memory unavailable",str(exc))
+    listing.bind("<<ListboxSelect>>",select)
+    def change(delete=False):
+        try:
+            key=label.get().strip()
+            if delete and not messagebox.askyesno("Delete memory","Forget this saved fact?"): return
+            Notes(memory_path).change(key,None if delete else fact.get("1.0","end-1c").strip())
+            refresh()
+            if delete: label.set(""); fact.delete("1.0","end")
+        except Exception as exc: messagebox.showerror("Memory update failed",str(exc))
+    bar=ttk.Frame(memory)
+    bar.pack(fill="x",pady=8)
+    ttk.Button(bar,text="Save fact",command=change).pack(side="left")
+    ttk.Button(bar,text="Delete fact",command=lambda:change(True)).pack(side="left",padx=5)
+    ttk.Button(bar,text="Refresh",command=refresh).pack(side="left")
+    refresh()
+    voice=ttk.Frame(tabs,padding=16)
+    tabs.add(voice,text="Voice")
+    ttk.Label(voice,text="Local voice tools",font=("Segoe UI",16)).pack(anchor="w")
+    ttk.Label(voice,text="Run microphone tests and install optional speech models.").pack(anchor="w",pady=8)
+    def launch(args):
+        try: subprocess.Popen(args,cwd=PATH.parent.parent,creationflags=getattr(subprocess,"CREATE_NEW_CONSOLE",0))
+        except OSError as exc: messagebox.showerror("Launch failed",str(exc))
+    for title,script in [("Install Whisper recognition","Setup Whisper Voice.ps1"),("Install Piper voice","Setup Piper Voice.ps1")]:
+        ttk.Button(voice,text=title,command=lambda s=script:launch(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",str(PATH.parent.parent/s)])).pack(anchor="w",pady=5)
+    ttk.Button(voice,text="Test microphone and spoken reply",command=lambda:launch([sys.executable,str(PATH.parent.parent/"nora_local.py"),"--test-mic"])).pack(anchor="w",pady=5)
+    system=ttk.Frame(tabs,padding=16)
+    tabs.add(system,text="System")
+    ttk.Label(system,text="NET.Navi local configuration",font=("Segoe UI",16)).pack(anchor="w")
+    for name,relative in [("Qwen 3.5 4B","models/Qwen3.5-4B-Q4_K_M.gguf"),("Whisper English","models/whisper-base.en/model.bin"),("Piper Amy","models/piper/en_US-amy-medium.onnx"),("Windows speech helper","LocalVoice.exe")]:
+        ttk.Label(system,text=name+": "+("Present" if (PATH.parent.parent/relative).is_file() else "Not installed")).pack(anchor="w",pady=4)
+    ttk.Label(system,text="Model files present does not guarantee runtime readiness.").pack(anchor="w",pady=8)
     root.mainloop()
 
 if __name__=="__main__":
