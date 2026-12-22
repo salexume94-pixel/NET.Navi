@@ -31,3 +31,6 @@ Static audit only. No runtime tests executed in this review. No production auton
 ## Windows baseline — 2026-12-22
 
 Operator-reported results: 53/53 offline unit tests passed; encrypted memory, recall, correction and routing checks passed; local model startup 4.26 seconds; goal tracker passed. Model integration case 1 failed to acknowledge the final requested configuration; subsequent cases were not reached. Commit f244821 adds explicit intent-versus-execution guidance without changing the test. Retest pending. Qwen3.5-4B Q4_K_M is the selected Windows local model; smaller legacy benchmark models remain historical evaluation targets, not the selected production model.
+
+### Retest at 7dc405b
+Operator-reported Windows self-test: PASS, all four integration cases. Startup 3.88 s. First-token/complete seconds: intent 23.62/25.97; recall 25.45/27.71; arithmetic 23.44/28.57; synthesized speech fixture 2.54/4.72. Mean completion 21.7425 s; three of four exceed the provisional 20-second target. This is one run, not a representative performance benchmark. Intent fix validated on this run; live microphone and continuous voice remain unverified.
