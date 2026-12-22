@@ -53,6 +53,13 @@ HELP = """/listen: speak one turn (offline Windows dictation if installed; edit 
  /clear: new conversation  /quit: stop"""
 
 def speech(mode, value=None):
+    if mode=="Listen" and (BASE/"models"/"whisper-base.en"/"model.bin").is_file():
+        try:
+            import whisper_voice
+            print("Using offline Whisper English recognition.",flush=True)
+            return whisper_voice.listen()
+        except Exception as error:
+            print("Whisper unavailable; falling back to Windows recognition: "+str(error)[:200],flush=True)
     helper = BASE/"LocalVoice.exe"
     if not helper.is_file():
         raise RuntimeError("Voice helper missing. Run Setup Nora Voice.ps1 first.")
