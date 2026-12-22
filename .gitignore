@@ -42,3 +42,7 @@ node_modules/
 /Login Vault - Read Me.txt
 /Open Nora Account Sign-In.cmd
 /Start Nora Login Vault.cmd
+
+# Private Nora runtime state and temporary test data
+/private/
+/.nora-test-*/
