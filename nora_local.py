@@ -49,7 +49,7 @@ HELP = """/listen: speak one turn (offline Windows dictation if installed; edit 
  /goal label = goal | done when  /goal-checkpoint label = what remains
  /goals  /goal-done label = what you verified: local encrypted goal tracking
  /points: verified-goal score and milestone title
- /personality: show current custom instructions  /personality edit: edit instructions in Notepad
+ /personality: show current custom instructions  /personality edit: open personality settings
  /personality reset: clear custom instructions
  /deep: toggle detailed replies  /deep question: one detailed reply
  /clear: new conversation  /quit: stop"""
@@ -185,6 +185,8 @@ def interpret(text):
     return None,""
 
 def interactive(engine, notes):
+    import subprocess
+    import sys
     history=deque(maxlen=24)
     online=True
     voice=False
@@ -240,8 +242,8 @@ def interactive(engine, notes):
                     path.parent.mkdir(parents=True,exist_ok=True)
                     if not path.exists():
                         path.write_text("Warm, gentle, conversational, and accurate. Adapt response length to my question.",encoding="utf-8")
-                    os.startfile(str(path))
-                    print("Save your instructions in Notepad. Changes apply to the next reply (first 1800 characters).")
+                    subprocess.Popen([sys.executable,str(BASE/"personality_ui.py")],cwd=BASE)
+                    print("Personality settings opened. Saved changes apply to the next reply.")
                 else:
                     print(path.read_text(encoding="utf-8-sig")[:1800] if path.exists() else "Default personality. Use /personality edit to customize.")
                 continue
