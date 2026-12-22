@@ -53,6 +53,22 @@ HELP = """/listen: speak one turn (offline Windows dictation if installed; edit 
  /clear: new conversation  /quit: stop"""
 
 def speech(mode, value=None):
+    piper_model = BASE/"models"/"piper"/"en_US-amy-medium.onnx"
+    if mode=="Speak" and value and piper_model.is_file():
+        try:
+            import winsound
+            with tempfile.TemporaryDirectory(prefix="nora-voice-") as directory:
+                wave = Path(directory)/"reply.wav"
+                result = subprocess.run([sys.executable,"-m","piper","-m",str(piper_model),
+                                         "-f",str(wave)],input=value,capture_output=True,
+                                        text=True,encoding="utf-8",timeout=300,
+                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+                if result.returncode:
+                    raise RuntimeError(result.stderr[-200:])
+                winsound.PlaySound(str(wave),winsound.SND_FILENAME)
+            return ""
+        except Exception as error:
+            print("Piper unavailable; using Windows voice: "+str(error)[:200],flush=True)
     if mode=="Listen" and (BASE/"models"/"whisper-base.en"/"model.bin").is_file():
         try:
             import whisper_voice
