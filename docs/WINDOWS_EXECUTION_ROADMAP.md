@@ -7,8 +7,8 @@ One active task at a time. Status: pending, in progress, implemented awaiting ve
 ## Sequential gates
 | ID | Task | Acceptance gate | Status |
 |---|---|---|---|
-| 01 | Align repository documentation | README accurately distinguishes Windows and legacy CLI, actual evidence and planned features; roadmap links resolve; operator reviews against installation | In progress |
-| 02 | Model identity and behavior | SHA256 matches pinned source; reproducible accuracy, benign refusal, latency and resource report; document limitations, no universal uncensored claim | Pending |
+| 01 | Align repository documentation | README accurately distinguishes Windows and legacy CLI, actual evidence and planned features; roadmap links resolve; operator reviews against installation | Verified |
+| 02 | Model identity and behavior | SHA256 matches pinned source; reproducible accuracy, benign refusal, latency and resource report; document limitations, no universal uncensored claim; accurate runtime self-identification | In progress |
 | 03 | Unified inference | One shared adapter, streaming, cancellation, offline operation, bounded timeouts and recovery tested | Pending |
 | 04 | Persistent conversation and encrypted memory | Restart, recall, edit/delete, backup/restore, concurrent-write and corruption tests pass; no plaintext downgrade | Pending |
 | 05 | Lightweight desktop PET | Chat, memory and settings in one responsive UI; headless launcher, error reporting, clean shutdown verified | Pending |
@@ -27,3 +27,6 @@ One active task at a time. Status: pending, in progress, implemented awaiting ve
 
 ## Task 01 evidence
 Existing audit records 53 offline unit tests, four local model cases, encrypted notes and manual goal checks; live Whisper recognition was operator-reported. Later GUI, Piper, expanded context and personality changes are not certified. README correction and operator confirmation are required before Task 02. Rollback: revert documentation commits only; no runtime or private data changes.
+
+## Task 01 acceptance — 2026-12-22
+Operator reported all five corrective retests passed after bd971a7; combined with earlier successful shortcut, memory, STT, Piper and system checks, all eight smoke acceptance categories passed. This is operator-reported Windows evidence, not independent certification. Task 01 verified. Task 02 active. New observation: Nora does not accurately identify available runtime configuration in conversation. Add trusted runtime metadata and distinguish installed, active and unavailable capabilities during Task 02. Operator reports improved latency, not timed. Rollback UI corrections individually if necessary.
