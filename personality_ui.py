@@ -75,7 +75,7 @@ def main():
     memory = ttk.Frame(tabs,padding=16)
     tabs.add(memory,text="Memory")
     ttk.Label(memory,text="Encrypted saved memories",font=("Segoe UI",16)).pack(anchor="w")
-    ttk.Label(memory,text="Edit saved facts, not conversation transcripts.").pack(anchor="w")
+    ttk.Label(memory,text="Close Nora chat before editing memory; restart it after saving.").pack(anchor="w")
     listing=tk.Listbox(memory,height=9,exportselection=False)
     listing.pack(fill="both",expand=True,pady=8)
     label=tk.StringVar()
@@ -102,6 +102,7 @@ def main():
     listing.bind("<<ListboxSelect>>",select)
     def change(delete=False):
         try:
+            if not messagebox.askokcancel("Memory editing","Confirm Nora chat and any other memory editor are closed before saving."): return
             key=label.get().strip()
             if delete and not messagebox.askyesno("Delete memory","Forget this saved fact?"): return
             Notes(memory_path).change(key,None if delete else fact.get("1.0","end-1c").strip())
