@@ -14,3 +14,31 @@ reports/
 *.sqlite3-shm
 *.sqlite3-wal
 netnavi-memories*.json
+
+# Local AI dependencies and generated files
+/models/
+/engine/
+/benchmarks/
+/browser-tools/
+/search-tools/
+/NetNavi review/
+*.exe
+*.dll
+*.zip
+*.before-*
+*.pre-search
+*.with-provider-search
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.log
+node_modules/
+
+# Authentication files pending security review
+/account_session.cjs
+/nora_login_vault.py
+/login_fill.cjs
+/Login Vault - Read Me.txt
+/Open Nora Account Sign-In.cmd
+/Start Nora Login Vault.cmd

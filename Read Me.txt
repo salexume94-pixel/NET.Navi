@@ -1,0 +1,48 @@
+NETNAVI / NORA LOCAL - Windows text and speech prototype
+
+Double-click Start Nora Local.cmd from this folder. The first load is separate
+from reply speed. Close the console or enter /quit to stop the local model.
+This does not install a service or put anything in Windows startup.
+
+Model: Qwen3.5-4B Q4_K_M, based on the Nora.exe conversational setup.
+Runner: verified portable llama.cpp b13517, CPU, four threads, 2,048 context.
+Ordinary chat runs on this PC, with no cloud API and no default chat logs.
+Only explicit supported requests go online. /offline blocks lookup tools.
+Speech listens only when you type /listen. Review the transcript before
+submitting. /voice on toggles Windows text-to-speech. Neither saves audio.
+
+/remember label = fact saves an explicit short note protected for this
+Windows user with Windows DPAPI. /memory lists labels, /forget label removes
+one note. Live chat history is in RAM only. A few relevant notes at most are
+attached to each answer. This is not a full NCM or a transfer of ChatGPT
+history. Do not copy the private folder to share the app.
+
+/weather Raleigh, North Carolina fetches current Open-Meteo conditions.
+/reference mitochondrion searches Wikipedia references and returns links.
+/web your question uses a separate Microsoft Edge session to read public
+DuckDuckGo results. No search API, account, or key is used. The search site
+still sets its own rules. If it shows a human check or won't return results,
+use /open-search your question to open the results in your normal browser.
+Nora can't read that session. /offline blocks both commands. Only the explicit
+public query is sent, not your chat, private notes, keys, or audio.
+/deep question gives room for a longer local answer, not autonomous
+cloud-agent work. There is no Live2D avatar yet.
+
+Benchmark receipts are in benchmarks. Short model-only replies tested on this
+laptop with four threads: 5.7-9.1 seconds after load, 4/4 correct and complete.
+Integrated typed tests with memory/intent processing: 11.35-13.70 seconds.
+These are specific measured samples, not a universal response guarantee.
+
+This is still a private prototype. Verify model licenses and remove private
+notes before any redistribution. Don't publish the temporary test files.
+
+
+GOAL CHECKPOINTS
+/goal build = Place four buildings | All four save and reload
+/goal-checkpoint build = Saving works; still need to check reopening
+/goals lists your encrypted local goals and latest checkpoints.
+/goal-done build = All four saved and reloaded
+Only use /goal-done after you verify the condition. Nora records your
+confirmation; it does not independently test the claimed result./points displays one point per uniquely confirmed goal. Titles are First Spark
+(1), Momentum (5), Mega Cook (10), and Kitchen Legend (25). Points are cosmetic;
+they do not change the model or enable more access.
