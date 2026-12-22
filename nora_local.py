@@ -48,7 +48,8 @@ HELP = """/listen: speak one turn (offline Windows dictation if installed; edit 
  /goal label = goal | done when  /goal-checkpoint label = what remains
  /goals  /goal-done label = what you verified: local encrypted goal tracking
  /points: verified-goal score and milestone title
- /deep question: longer offline response  /clear: new conversation  /quit: stop"""
+ /deep: toggle detailed replies  /deep question: one detailed reply
+ /clear: new conversation  /quit: stop"""
 
 def speech(mode, value=None):
     result = subprocess.run([str(BASE/"LocalVoice.exe"),mode],
@@ -93,12 +94,12 @@ class Engine:
         if references:
             system += "\nSaved reference facts (last explicit user update wins): "+json.dumps(references,ensure_ascii=False)
         if deep:
-            system += " Give a considered answer; separate facts from assumptions."
+            system += " Override the quick-reply instruction: give a considered answer of up to five paragraphs as appropriate; separate facts from assumptions."
         messages = [{"role":"system","content":system}]
         if len(text)<1200:
             messages.extend(history)
         messages.append({"role":"user","content":normalize_intent(text)})
-        body = {"messages":messages,"temperature":0.1,"max_tokens":384 if deep else 192,"stream":True}
+        body = {"messages":messages,"temperature":0.1,"max_tokens":768 if deep else 192,"stream":True}
         data=json.dumps(body).encode("utf-8")
         req=urllib.request.Request(self.url+"/v1/chat/completions",data=data,
                                    headers={"Content-Type":"application/json"})
@@ -146,6 +147,7 @@ def interactive(engine, notes):
     history=deque(maxlen=4)
     online=True
     voice=False
+    deep_mode=False
     print("Nora Local | Qwen 3.5 4B | 2,048 context. Chat stays on this PC. Type /help.")
     while True:
         try:
@@ -255,13 +257,19 @@ def interactive(engine, notes):
                     print("Give me a second. I'm checking "+{"weather":"the weather","web":"the web in Edge","open_search":"that in your browser","reference":"public references"}[kind]+".",flush=True)
                     print(local_lookup.run(kind,query))
                 continue
-            deep=lower.startswith("/deep ")
-            if deep:
-                print("I'm working through that. A longer answer may take a while.",flush=True)
+            if lower=="/deep":
+                deep_mode=not deep_mode
+                print("Detailed replies enabled." if deep_mode else "Concise replies enabled.")
+                continue
+            explicit_deep=lower.startswith("/deep ")
+            if explicit_deep:
                 text=text[6:].strip()
             elif text.startswith("/"):
                 print("Unknown command. Type /help.")
                 continue
+            deep=deep_mode or explicit_deep or bool(re.search(r"\b(?:in detail|detailed (?:answer|explanation)|longer (?:answer|response)|(?:[2-5]|two|three|four|five) paragraphs)\b",text,re.I))
+            if deep:
+                print("I'm working through that. A longer answer may take a while.",flush=True)
             print("Nora: ",end="",flush=True)
             answer,_,_,ok=engine.ask(text,notes,list(history),deep)
             if ok and answer:
