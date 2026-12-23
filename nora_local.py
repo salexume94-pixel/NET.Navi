@@ -14,6 +14,7 @@ import urllib.request
 
 from inference_runtime import launch_server
 from local_memory import Notes, normalize_intent
+from local_history import History
 import local_lookup
 import local_goals
 
@@ -54,7 +55,8 @@ HELP = """/status: show actual runtime configuration and component file presence
  /personality: show current custom instructions  /personality edit: open personality settings
  /personality reset: clear custom instructions
  /deep: toggle detailed replies  /deep question: one detailed reply
- /clear: new conversation  /quit: stop"""
+ /history on or /history off: opt in to encrypted conversation recall or disable it
+ /clear: erase conversation history, leave explicit notes untouched  /quit: stop"""
 
 def speech(mode, value=None):
     piper_model = BASE/"models"/"piper"/"en_US-amy-medium.onnx"
@@ -197,15 +199,69 @@ def interpret(text):
         return "web",m.group(1)
     return None,""
 
+
+# Credential vault interactions and other commands never enter conversation
+# storage. Conservative screening is useful for obvious secret-bearing chat,
+# but is not a comprehensive secret detector: use the vault for credentials.
+_PRIVATE_TURN = re.compile(
+    r"(?i)\b(?:password|passphrase|api[ _-]?key|access[ _-]?token|"
+    r"refresh[ _-]?token|secret[ _-]?key|private[ _-]?key|"
+    r"recovery[ _-]?phrase|login|credentials?)\b|"
+    r"-----BEGIN [^-\r\n]*PRIVATE KEY-----|"
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|"
+    r"sk-[A-Za-z0-9_-]{12,})\b"
+)
+
+
+def conversation_turn(history, saved, enabled, text, answer):
+    """Retain completed ordinary chat only; never route a command here."""
+    if not text.strip() or not answer.strip():
+        return
+    if (text.lstrip().startswith("/") or answer.lstrip().startswith("/")
+            or _PRIVATE_TURN.search(text) or _PRIVATE_TURN.search(answer)):
+        if enabled:
+            print("[This potentially sensitive or command-like turn was not retained.]")
+        return
+    user, assistant = text[:1600], answer[:2400]
+    if enabled:
+        saved.append_turn(user, assistant)
+        # Refresh atomically loaded history to honor other explicit edits.
+        current = saved.messages()
+        history.clear()
+        history.extend(current)
+    else:
+        history.extend((
+            {"role":"user","content":user},
+            {"role":"assistant","content":assistant}
+        ))
+
+
 def interactive(engine, notes):
     import subprocess
     import sys
     history=deque(maxlen=24)
+    store_path=BASE/"private"/"history.dat"
+    consent=BASE/"private"/"history-enabled"
+    saved=History(store_path)
+    enabled=consent.is_file()
+    blocked_history=False
+    if enabled:
+        try:
+            history.extend(saved.messages())
+        except (OSError, ValueError, RuntimeError):
+            blocked_history=True
+            print("Encrypted conversation history could not be opened. "
+                  "It was left unchanged. Use /history off to continue session-only, "
+                  "or /quit to recover an encrypted backup separately.")
+    voice_history=deque(maxlen=24)
     online=True
     voice=False
     deep_mode=False
     talk=False
     print("Nora Local | Qwen 3.5 4B | 4,096 context. Chat stays on this PC. Type /help.")
+    if not blocked_history:
+        print("Encrypted conversation recall is enabled." if enabled else
+              "Conversation is session-only. Type /history on to opt in to encrypted recall.")
     while True:
         try:
             if talk:
@@ -236,14 +292,19 @@ def interactive(engine, notes):
         if not text:
             continue
         lower=text.casefold()
+        if blocked_history and lower not in ("/history off","/quit","/help"):
+            print("Conversation recall is blocked. Use /history off or /quit.")
+            continue
         kind=None
         try:
             if talk:
                 # Unconfirmed microphone input is chat only, never a tool command.
                 print("Nora: ",end="",flush=True)
-                answer,_,_,ok=engine.ask(text,notes,list(history),deep_mode,online)
+                answer,_,_,ok=engine.ask(text,notes,list(voice_history),deep_mode,online)
                 if ok and answer:
-                    history.extend(({"role":"user","content":text[:1600]}, {"role":"assistant","content":answer[:2400]}))
+                    # Hands-free recognition lacks per-turn confirmation.
+                    # Keep it strictly in a separate ephemeral voice context.
+                    conversation_turn(voice_history,saved,False,text,answer)
                     speech("Speak",answer)
                 continue
             if lower in ("/personality","/personality edit","/personality reset"):
@@ -261,8 +322,19 @@ def interactive(engine, notes):
                     print(path.read_text(encoding="utf-8-sig")[:1800] if path.exists() else "Default personality. Use /personality edit to customize.")
                 continue
             if lower=="/talk":
+                if enabled:
+                    try:
+                        current=saved.messages()
+                        history.clear()
+                        history.extend(current)
+                    except (OSError,ValueError,RuntimeError):
+                        print("Encrypted conversation storage could not be verified. Ending session safely.")
+                        break
+                voice_history.clear()
+                voice_history.extend(history)
                 talk=True
-                print("Voice conversation enabled. Silence returns to typing; no audio is saved.")
+                print("Voice conversation enabled. Silence returns to typing; "
+                      "no hands-free turns or audio are saved.")
                 continue
             if lower=="/quit":
                 break
@@ -272,9 +344,34 @@ def interactive(engine, notes):
             if lower=="/help":
                 print(HELP)
                 continue
-            if lower=="/clear":
-                history.clear()
-                print("Cleared the session; saved notes are unchanged.")
+            if lower in ("/history on","/history off","/clear"):
+                try:
+                    if lower=="/history on":
+                        current=saved.messages()  # Validate before recording consent.
+                        consent.parent.mkdir(parents=True,exist_ok=True)
+                        consent.touch()
+                        enabled=True
+                        history.clear()
+                        history.extend(current)
+                        print("Encrypted recall enabled for future completed chat. "
+                              "Earlier session-only chat was not imported.")
+                    elif lower=="/history off":
+                        consent.unlink(missing_ok=True)
+                        enabled=False
+                        blocked_history=False
+                        history.clear()
+                        voice_history.clear()
+                        print("Recall disabled. Existing encrypted history is retained "
+                              "until you use /clear.")
+                    else:
+                        saved.clear()
+                        history.clear()
+                        voice_history.clear()
+                        print("Conversation history erased; saved notes are unchanged.")
+                except (OSError, ValueError, RuntimeError):
+                    print("Conversation settings could not be verified. "
+                          "No plaintext fallback was written. Ending this session safely.")
+                    break
                 continue
             if lower in ("/online","/offline"):
                 online=lower=="/online"
@@ -377,11 +474,23 @@ def interactive(engine, notes):
             deep=deep_mode or explicit_deep or bool(re.search(r"\b(?:in detail|detailed (?:answer|explanation)|longer (?:answer|response)|(?:[2-5]|two|three|four|five) paragraphs)\b",text,re.I))
             if deep:
                 print("I'm working through that. A longer answer may take a while.",flush=True)
+            if enabled:
+                try:
+                    current=saved.messages()
+                    history.clear()
+                    history.extend(current)
+                except (OSError,ValueError,RuntimeError):
+                    print("Encrypted conversation storage could not be verified. Ending session safely.")
+                    break
             print("Nora: ",end="",flush=True)
             answer,_,_,ok=engine.ask(text,notes,list(history),deep,online)
             if ok and answer:
-                history.extend(({"role":"user","content":text[:1600]},
-                                {"role":"assistant","content":answer[:2400]}))
+                try:
+                    conversation_turn(history,saved,enabled,text,answer)
+                except (OSError,ValueError,RuntimeError):
+                    print("Encrypted conversation storage failed. "
+                          "No plaintext fallback was written. Ending this session safely.")
+                    break
                 if voice:
                     speech("Speak",answer)
         except KeyboardInterrupt:
@@ -476,6 +585,3 @@ if __name__=="__main__":
                 print("\nStartup blocked: " + str(error))
                 raise SystemExit(1)
             raise
-
-
-
