@@ -5,6 +5,7 @@ import subprocess
 import time
 import urllib.request
 import urllib.error
+from windows_owned_process import spawn_owned, owns_listener
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -21,29 +22,25 @@ def available_port():
 
 def wait_ready(proc, base, cap=100):
     start = time.perf_counter()
+    port = int(base.rsplit(":", 1)[1])
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     while time.perf_counter() - start < cap:
         if proc.poll() is not None:
             raise RuntimeError("Inference server exited during startup.")
+        if not owns_listener(proc.pid, port):
+            time.sleep(0.2)
+            continue
         try:
-            with urllib.request.urlopen(
+            with opener.open(
                 base + "/health", timeout=1
             ) as reply:
-                if reply.status == 200:
+                if (reply.status == 200 and proc.poll() is None
+                        and owns_listener(proc.pid, port)):
                     return time.perf_counter() - start
         except (urllib.error.URLError, TimeoutError, OSError):
             pass
         time.sleep(0.2)
     raise TimeoutError("Inference server startup timed out.")
-
-
-def stop_server(proc):
-    if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=10)
 
 
 @contextmanager
@@ -112,18 +109,11 @@ def launch_server(model, threads=4, context=4096,
             "--reasoning-budget", "0"
         ]
 
-        proc = subprocess.Popen(
-            cmd,
-            cwd=BASE,
-            stdout=output,
-            stderr=output,
-            creationflags=getattr(
-                subprocess, "CREATE_NO_WINDOW", 0
-            )
-        )
-
+        proc = None
         try:
+            proc = spawn_owned(cmd, cwd=BASE, output=output)
             ready = wait_ready(proc, url)
             yield proc, url, ready
         finally:
-            stop_server(proc)
+            if proc is not None:
+                proc.close()
