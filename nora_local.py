@@ -259,13 +259,20 @@ class Engine:
             self._prompt_count_supported=False
             return estimate
 
-    def ask(self,text,notes,history=(),deep=False,online=False):
+    def ask(self,text,notes,history=(),deep=False,online=False,*,identity_context=None):
         if len(text)>3500:
             print("That exceeds this fast chat's input budget. Send the main request and one section at a time.")
             return "",None,None,False
         start=time.perf_counter()
         references = notes.retrieve(text)
         system = chat_system_prompt(online, deep)
+        if identity_context is not None:
+            # The validated local display name changes only the leading label,
+            # not the immutable behavioral or authority rules in this prompt.
+            from ella_identity import valid_name
+            display_name=getattr(identity_context,"display_name","Ella")
+            if valid_name(display_name) and system.startswith("Ella (NetNavi, formerly Nora Local);"):
+                system=display_name+system[len("Ella"):]
         trusted_chars = len(system)
         user={"role":"user","content":normalize_intent(text)}
         complete_history=list(history)
@@ -286,6 +293,15 @@ class Engine:
         # Preserve current request and trusted app instructions first, then
         # relevant note facts before optional style. Do not cut a fact mid-value.
         omitted=[]
+        if identity_context is not None:
+            # Desktop-only owner identity adapter. The exact existing tokenizer
+            # and reply reserve still govern every independently added fragment.
+            from ella_identity import append_context
+            original_system,original_user=system,user
+            system,user=append_context(identity_context,system,user,
+                lambda candidate_system,candidate_user:fits([{"role":"system","content":candidate_system},candidate_user]))
+            if (system,user)==(original_system,original_user):
+                omitted.append("optional local identity")
         if len(history)<len(complete_history):
             omitted.append("unsafe historical turns")
         if evidence:

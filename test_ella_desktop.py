@@ -109,7 +109,7 @@ class Tests(unittest.TestCase):
             confirm.assert_not_called();title.assert_not_called();picker.assert_not_called()
         self.assertFalse(d.spaces.clear.called)
         revision=self.s.snapshot(self.a)[1];self.s.clear(self.a)
-        d.action_events=queue.Queue();d.action_events.put(("lookup",(self.a,False,revision,"result")))
+        d.action_events=queue.Queue();d.action_events.put(("lookup",(self.a,False,revision,"result",True)))
         d.poll()
         d._show_local_result.assert_not_called();d._status.assert_any_call("Chat changed; public lookup result withheld.")
         self.assertFalse(d.action_running)

@@ -83,8 +83,12 @@ def main():
                     # Explicit notes are opt-in per request, read-only. Never
                     # instantiate legacy History or import old conversations.
                     notes=(app.Notes(ROOT/"private"/"memory.dat") if data["use_notes"] else NoGlobalNotes())
+                    # Load only the explicit local identity store for this request;
+                    # never import legacy conversation history or other agents.
+                    from ella_identity import IdentityStore, context_for
+                    identity=context_for(IdentityStore(ROOT).snapshot(),text)
                     with contextlib.redirect_stdout(io.StringIO()):
-                        answer,first,elapsed,complete=engine.ask(text,notes,history,data["deep"],False)
+                        answer,first,elapsed,complete=engine.ask(text,notes,history,data["deep"],False,identity_context=identity)
                     if not complete or not answer.strip() or len(answer)>MAX_REPLY:
                         raise ValueError("Incomplete response")
                     send({"kind":"complete","id":ident,"text":answer,
