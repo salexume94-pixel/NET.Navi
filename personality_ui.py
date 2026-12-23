@@ -39,7 +39,7 @@ def main():
             root.after(1500,check_start)
         except OSError as exc:
             messagebox.showerror("Chat launch failed",str(exc))
-    ttk.Button(header,text="Open Nora chat",command=open_chat).pack(side="right")
+    ttk.Button(header,text="Chat with Ella",command=open_chat).pack(side="right")
     ttk.Label(header,text="NET.Navi",font=("Segoe UI",16)).pack(side="left")
     tabs = ttk.Notebook(root)
     tabs.pack(fill="both", expand=True, padx=8, pady=8)
