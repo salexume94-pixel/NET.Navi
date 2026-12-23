@@ -163,4 +163,5 @@ def main():
     root.mainloop()
 
 if __name__=="__main__":
-    main()
+    from ella_desktop import main as desktop_main
+    raise SystemExit(desktop_main())

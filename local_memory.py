@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
+from contextlib import contextmanager
 
 class Blob(C.Structure):
     _fields_ = [("cbData", W.DWORD), ("pbData", C.POINTER(C.c_ubyte))]
@@ -45,19 +47,63 @@ def normalize_intent(text):
             prior = canonical
     return " ".join(out)
 
+MAX_MEMORY_BYTES = 256 * 1024
+LOCK_TIMEOUT_SECONDS = 10
+
+
+@contextmanager
+def notes_lock(path):
+    """Serialize read/modify/replace across independent Notes instances."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_name(path.name + ".lock")
+    with lock_path.open("a+b") as handle:
+        deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
+        while True:
+            handle.seek(0)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    # Windows byte-range locks may extend beyond EOF.
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Memory is busy; try again.") from exc
+                time.sleep(0.05)
+        # Closing the descriptor releases the lock even after an exception.
+        # Never delete the lock file: other processes may have it open.
+        yield
+
+
 class Notes:
     def __init__(self, path):
         self.path=Path(path)
-        if self.path.exists():
-            data=self.path.read_bytes()
-            if len(data)>256*1024:
-                raise ValueError("Memory file is unexpectedly large; left untouched")
-            items=json.loads(dpapi(data,False).decode("utf-8"))
-            if not isinstance(items, dict) or not all(isinstance(k,str) and isinstance(v,str) for k,v in items.items()):
-                raise ValueError("Memory file format invalid; left untouched")
-            self.items=items
-        else:
-            self.items={}
+        # Preserve eager validation without retaining stale plaintext state.
+        with notes_lock(self.path):
+            self._read()
+
+    def _read(self):
+        try:
+            with self.path.open("rb") as stream:
+                data = stream.read(MAX_MEMORY_BYTES + 1)
+        except FileNotFoundError:
+            return {}
+        if len(data) > MAX_MEMORY_BYTES:
+            raise ValueError("Memory file is unexpectedly large; left untouched")
+        items = json.loads(dpapi(data, False).decode("utf-8"))
+        if not isinstance(items, dict) or not all(
+                isinstance(k, str) and isinstance(v, str)
+                for k, v in items.items()):
+            raise ValueError("Memory file format invalid; left untouched")
+        return items
+
+    @property
+    def items(self):
+        with notes_lock(self.path):
+            return self._read()
 
     def change(self,key,value):
         key=key.strip().casefold()
@@ -65,30 +111,31 @@ class Notes:
             raise ValueError("Memory labels must be 1 to 60 characters.")
         if value is not None and not 1<=len(value)<=320:
             raise ValueError("A note must be 1 to 320 characters.")
-        proposed=dict(self.items)
-        if value is None:
-            if key not in proposed:
-                return False
-            del proposed[key]
-        else:
-            proposed[key]=value
-        if len(proposed)>100:
-            raise ValueError("Memory is full. Forget a note first.")
-        raw=dpapi(json.dumps(proposed,ensure_ascii=False).encode(),True)
-        self.path.parent.mkdir(parents=True,exist_ok=True)
-        fd,name=tempfile.mkstemp(prefix=".nora-memory-",dir=self.path.parent)
-        tmp=Path(name)
-        try:
-            with os.fdopen(fd,"wb") as f:
-                f.write(raw)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp,self.path)
-        finally:
-            if tmp.exists():
-                tmp.unlink()
-        self.items=proposed
-        return True
+        with notes_lock(self.path):
+            proposed = self._read()
+            if value is None:
+                if key not in proposed:
+                    return False
+                del proposed[key]
+            else:
+                proposed[key] = value
+            if len(proposed) > 100:
+                raise ValueError("Memory is full. Forget a note first.")
+            raw = dpapi(json.dumps(proposed, ensure_ascii=False).encode(), True)
+            if len(raw) > MAX_MEMORY_BYTES:
+                raise ValueError("Memory file would be unexpectedly large; left untouched")
+            fd, name = tempfile.mkstemp(prefix=".nora-memory-", dir=self.path.parent)
+            tmp = Path(name)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(raw)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, self.path)
+            finally:
+                if tmp.exists():
+                    tmp.unlink()
+            return True
 
     def retrieve(self,prompt):
         q=words(prompt)
@@ -99,4 +146,3 @@ class Notes:
                 ranked.append((len(overlap),k,v[:145]))
         ranked.sort(reverse=True)
         return [{"label":k,"fact":v} for _,k,v in ranked[:2]]
-
