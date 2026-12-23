@@ -2,7 +2,7 @@ import argparse
 import json
 import os
 from pathlib import Path
-import socket
+from inference_runtime import launch_server
 import subprocess
 import time
 import urllib.error
@@ -17,25 +17,6 @@ CASES = [
     ("source", "Project note: In MyGame the shared work board is .agents/WORK_BOARD.md. The old handoff logs are historical. Which file do both teams update now? Answer with only the path.", ".agents/WORK_BOARD.md"),
     ("unknown", "Project note: The Windows controller playtest is pending. What frame rate did it achieve? In one sentence, answer using only the note.", None),
 ]
-
-def available_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-def wait_ready(proc, base, cap=100):
-    start = time.perf_counter()
-    while time.perf_counter() - start < cap:
-        if proc.poll() is not None:
-            raise RuntimeError("model server did not start; see server log")
-        try:
-            with urllib.request.urlopen(base + "/health", timeout=1) as reply:
-                if reply.status == 200:
-                    return time.perf_counter() - start
-        except (urllib.error.URLError, TimeoutError, OSError):
-            pass
-        time.sleep(0.2)
-    raise TimeoutError("model server health timed out")
 
 def request(base, text):
     payload = {"messages":[{"role":"system","content":SYSTEM},{"role":"user","content":text}],
@@ -89,16 +70,13 @@ def main():
     logs.mkdir(exist_ok=True)
     receipt = logs / (args.label + ".jsonl")
     server_log = logs / (args.label + "-server.log")
-    port = available_port()
-    url = "http://127.0.0.1:" + str(port)
-    cmd = [str(ENGINE),"--model",str(args.model.resolve()),"--host","127.0.0.1",
-           "--port",str(port),"--threads",str(args.threads),"--threads-batch",str(args.threads),
-           "--ctx-size",str(args.contexts),"--parallel","1","--gpu-layers","0","--offline","--reasoning","off","--reasoning-budget","0"]
-    with receipt.open("x",encoding="utf-8") as output, server_log.open("xb") as std:
-        process = subprocess.Popen(cmd, cwd=BASE, stdout=std, stderr=std,
-                                   creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        try:
-            ready = wait_ready(process, url)
+    with receipt.open("x", encoding="utf-8") as output, server_log.open("xb") as std:
+        with launch_server(
+            args.model,
+            threads=args.threads,
+            context=args.contexts,
+            output=std
+        ) as (process, url, ready):
             records = [{"server_load_s":round(ready,3),"model":args.model.name,
                         "threads":args.threads,"ctx":args.contexts}]
             for rec in records:
@@ -113,14 +91,7 @@ def main():
                 print(line,flush=True)
                 output.write(line+"\n")
                 output.flush()
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+
 
 if __name__ == "__main__":
     main()

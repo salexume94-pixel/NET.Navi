@@ -12,7 +12,7 @@ import tempfile
 import time
 import urllib.request
 
-from benchmark_nora import available_port, wait_ready
+from inference_runtime import launch_server
 from local_memory import Notes, normalize_intent
 import local_lookup
 import local_goals
@@ -97,7 +97,7 @@ def runtime_status(online=False):
         "Windows speech helper": BASE/"LocalVoice.exe",
     }
     return ("Active model: Qwen3.5-4B Q4_K_M; local llama.cpp CPU inference; "
-            "4096 context; 4 threads. Internet lookup commands: "
+            "4096 context; 4 threads. Running locally on Windows through a Python command-line application, not inside a web browser. The model communicates with llama-server through localhost. The browser is a separate optional lookup tool. Never invent interface details, permissions, or executed actions. Internet lookup commands: "
             + ("enabled on request" if online else "disabled")
             + (". Use /online to enable lookups." if not online else ". Use /offline to disable lookups.")
             + " Component files (presence only): "
@@ -118,29 +118,14 @@ def verify_model():
 
 class Engine:
     def __enter__(self):
-        if not MODEL.is_file() or not ENGINE.is_file():
-            raise FileNotFoundError("The verified local model or runner is missing.")
-        self.url = f"http://127.0.0.1:{available_port()}"
-        cmd = [str(ENGINE),"-m",str(MODEL),"--host","127.0.0.1","--port",self.url.rsplit(":",1)[1],
-               "-t","4","-tb","4","-c","4096","-np","1","-ngl","0",
-               "--offline","--reasoning","off","--reasoning-budget","0"]
-        self.proc = subprocess.Popen(cmd,cwd=BASE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                                     creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-        try:
-            self.load_seconds = wait_ready(self.proc,self.url)
-        except BaseException:
-            self.__exit__(None,None,None)
-            raise
+        self._runtime = launch_server(
+            MODEL, threads=4, context=4096
+        )
+        self.proc, self.url, self.load_seconds = self._runtime.__enter__()
         return self
 
-    def __exit__(self,*_):
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait()
+    def __exit__(self, *exc):
+        return self._runtime.__exit__(*exc)
 
     def ask(self,text,notes,history=(),deep=False,online=False):
         if len(text)>3500:
@@ -477,8 +462,20 @@ if __name__=="__main__":
         self_test()
     else:
         print("Loading the local model, offline...",flush=True)
-        with Engine() as engine:
-            interactive(engine,Notes(BASE/"private"/"memory.dat"))
+        try:
+            with Engine() as engine:
+                interactive(engine,Notes(BASE/"private"/"memory.dat"))
+        except KeyboardInterrupt:
+            print("\nNora stopped. Session closed.")
+            raise SystemExit(130)
+        except RuntimeError as error:
+            if str(error).startswith((
+                "Another Nora inference session",
+                "An existing llama-server process"
+            )):
+                print("\nStartup blocked: " + str(error))
+                raise SystemExit(1)
+            raise
 
 
 
